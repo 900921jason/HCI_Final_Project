@@ -23,7 +23,7 @@ A MediaPipe-based posture monitoring system that uses computer vision to detect 
 ### 1. Install dependencies
 
 ```bash
-pip install -r requirements.txt
+pip3 install -r requirements.txt
 ```
 
 ### 2. Run the program
@@ -42,10 +42,10 @@ chmod +x run.sh
 Or run manually:
 ```bash
 # Step 1: Camera calibration (optional, corrects lens distortion)
-python Codes/calibration.py
+python3 Codes/calibration.py
 
 # Step 2: Start the main program
-python Codes/main.py
+python3 Codes/main.py
 ```
 
 ## Usage

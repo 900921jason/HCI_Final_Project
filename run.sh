@@ -1,5 +1,6 @@
+#!/bin/bash
 #calibrate first
-python Codes/calibration.py
+python3 Codes/calibration.py
 
 #then run main.py
-python Codes/main.py
+python3 Codes/main.py
