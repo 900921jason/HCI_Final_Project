@@ -2,13 +2,25 @@ import time
 import matplotlib.pyplot as plt
 from datetime import datetime
 
-def generate_report(score_log, duration_minutes, away_periods=None):
+def good_posture_ratio(scores, summary=None):
+    """良好姿勢的比例 (%)，和畫面上的 "Good" 用同一個定義：四項指標都沒有扣分。
+
+    有 PostureHistory.snapshot() 時直接用它 (依時間計算，和畫面完全一致)；
+    沒有時退而求其次，用「100 分的幀數比例」(100 分 = 沒有任何扣分)。
+    """
+    if summary is not None:
+        return summary["good_ratio"] * 100
+    return sum(1 for s in scores if s == 100) / len(scores) * 100
+
+
+def generate_report(score_log, duration_minutes, away_periods=None, summary=None):
     """程式結束時生成圖表
     
     Args:
         score_log: 分數記錄列表 [(time, score), ...]
         duration_minutes: 總時長(分鐘)
         away_periods: 離席時段列表 [(start_elapsed, end_elapsed), ...]
+        summary: PostureHistory.snapshot()，用來讓報表和畫面的 Good 比例一致
     """
     if not score_log:
         print("沒有足夠數據生成報告。")
@@ -18,8 +30,7 @@ def generate_report(score_log, duration_minutes, away_periods=None):
     
     # 計算統計數據 (只計算實際在場時間的分數)
     avg_score = sum(scores) / len(scores)
-    good_time = sum(1 for s in scores if s > 80)
-    good_ratio = (good_time / len(scores)) * 100
+    good_ratio = good_posture_ratio(scores, summary)
     
     # 計算離席總時間
     total_away_time = 0

@@ -1,5 +1,7 @@
-opencv-python
-mediapipe
-numpy
-pyttsx3
-matplotlib
+# 本專案用的是 MediaPipe 的 mp.solutions.pose 介面。
+# MediaPipe 1.x 拿掉了這個介面，沒鎖版本的話會裝到新版，程式一啟動就當掉。
+mediapipe==0.10.21
+numpy==1.26.4              # mediapipe 0.10.21 不支援 numpy 2
+opencv-python==4.11.0.86   # 4.12 以後需要 numpy 2
+pyttsx3==2.99
+matplotlib>=3.7

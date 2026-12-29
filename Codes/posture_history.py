@@ -103,6 +103,15 @@ class PostureHistory:
             if new_state == "bad":
                 self.max_bad_streak = max(self.max_bad_streak, self.current_streak_time)
 
+    def pause(self):
+        """使用者離開或這一幀沒有評分時呼叫。
+
+        下一次 update() 會重新起算時間，中間經過的秒數不算進任何狀態，
+        連續不良的計時也從 0 開始 (離開再回來不算同一段駝背)。
+        """
+        self.last_timestamp = None
+        self.current_streak_time = 0.0
+
     def snapshot(self):
         """
         Return a summary dictionary of the current history statistics.

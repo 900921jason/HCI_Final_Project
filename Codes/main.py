@@ -15,7 +15,21 @@ W, H = 1280, 720
 POMODORO_LIMIT_SECONDS =  60  # 久坐提醒時間 (30分鐘)
 LOW_SCORE_THRESHOLD = 70      # 低於幾分開始警告
 WARNING_COOLDOWN = 5.0        # 語音警告冷卻時間 (秒)
+MAX_READ_FAILURES = 100       # 連續讀不到畫面幾次就結束 (約 5 秒)
 
+
+def apply_privacy_blur(frame, segmentation_mask):
+    """背景模糊 (隱私模式)。
+
+    偵測不到人時 MediaPipe 不會給遮罩，這時整張畫面都模糊，
+    否則人一離開，房間就會清楚地露出來。
+    """
+    blurred = cv2.GaussianBlur(frame, (55, 55), 0)
+    if segmentation_mask is None:
+        return blurred
+    # 遮罩: 1 是人, 0 是背景；是人就用原圖，不然用模糊圖
+    condition = np.stack((segmentation_mask,) * 3, axis=-1) > 0.1
+    return np.where(condition, frame, blurred)
 
 
 def main():
@@ -89,10 +103,18 @@ def main():
         enable_segmentation=True  # 關鍵：開啟分割功能以支援模糊
     ) as pose:
 
+        read_failures = 0
         while cap.isOpened():
             success, frame = cap.read()
             if not success:
+                # 攝影機被拔掉或被其他程式占用時，不要卡在迴圈裡，結束並照常產生報告
+                read_failures += 1
+                if read_failures >= MAX_READ_FAILURES:
+                    print("Error: 攝影機持續沒有畫面，結束程式。")
+                    break
+                time.sleep(0.05)
                 continue
+            read_failures = 0
 
             # 1. 畸變修正
             if mapx is not None and mapy is not None:
@@ -108,12 +130,8 @@ def main():
             frame.flags.writeable = True
             
             # 3. 背景模糊處理 (如果開啟)
-            if enable_blur and results.segmentation_mask is not None:
-                # 建立遮罩: 1 是人, 0 是背景
-                condition = np.stack((results.segmentation_mask,) * 3, axis=-1) > 0.1
-                bg_image = cv2.GaussianBlur(frame, (55, 55), 0) # 對原圖做模糊
-                # 混合：如果是人就用原圖，不然用模糊圖
-                frame = np.where(condition, frame, bg_image)
+            if enable_blur:
+                frame = apply_privacy_blur(frame, results.segmentation_mask)
 
             frame_bgr = frame # 此時已經可能是模糊過的背景
 
@@ -232,17 +250,25 @@ def main():
                             cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 165, 255), 2)
                 
                 # 用戶離開時開始計算暫停時間
-                if was_user_present:
+                # - 校正完成前離開不算離席：回來後繼續校正即可。
+                #   (以前這裡會把狀態設成「等待確認回來」，但確認只在校正後才會開始，計時器就永遠卡在 PAUSED)
+                # - 回來確認的 3 秒內又離開，沿用第一次離開的時間點，不要把前面那段離席蓋掉
+                if was_user_present and is_calibrated and pause_start_time is None:
                     # 用戶剛剛離開，開始暫停計時
                     pause_start_time = current_time
                     user_confirmed_back = False  # 重置確認狀態
                     print("用戶離席 - 計時器暫停")
-                
+
                 # 用戶離開時重置回來計時器
                 user_return_start_time = None
-                
+
                 # 用戶離開時重置低分計時器 (防止誤報)
                 low_score_start_time = None
+
+            # 這一幀沒有評分 (離席、確認回來中、校正中)：坐姿統計暫停，
+            # 不把這段時間算進良好 / 不良的秒數
+            if result_dict is None:
+                history.pause()
 
             # 5. [功能] 久坐提醒 (番茄鐘) - 只在用戶確認在場時運行
             if is_user_present and user_confirmed_back:
@@ -334,7 +360,7 @@ def main():
         away_periods.append((away_start, final_elapsed))
     
     print("正在生成健康報告...")
-    generate_report(long_term_history, (time.time() - start_time)/60, away_periods)
+    generate_report(long_term_history, (time.time() - start_time)/60, away_periods, history.snapshot())
 
 if __name__ == "__main__":
     main()
